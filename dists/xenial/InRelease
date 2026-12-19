@@ -8,26 +8,26 @@ Codename: xenial
 Architectures: i386
 Components: main
 Description: Unofficial ArtCraft previews for Ubuntu Xenial i386
-Date: Sat, 19 Dec 2026 10:01:24 GMT
+Date: Sat, 19 Dec 2026 10:02:09 GMT
 MD5Sum:
- c99303519745a06e2dea321d17cf621f 8170 main/binary-i386/Packages
- 46936680d65a179426b4536fb8093d97 1737 main/binary-i386/Packages.gz
+ 221d19fc19f1e4aaa1fce2b9884d0d53 8170 main/binary-i386/Packages
+ acd9add1b63448645221556cb89a196f 1732 main/binary-i386/Packages.gz
  52608ca0ec5dea6c5b78c2850ab09913 51 main/binary-i386/Release
 SHA256:
- aafbca30c52e907991dda656db20db9d0d37abc030b96cf55f98d85038139ad1 8170 main/binary-i386/Packages
- 87f21ec8d5fa6859e6c27f33836c61d28f5e1d17f448926161104147b2045d57 1737 main/binary-i386/Packages.gz
+ 3f02ef655dbf526cd487991fd33f35bd5945d84c40ea3ef7c0a27b9f524c4a55 8170 main/binary-i386/Packages
+ 0617482de143fc6c77d7c9a75c054fe1e2dbb30249f0691dbb4b5f9e9d24341d 1732 main/binary-i386/Packages.gz
  8b5b8e1eea0817645ced68a21422690999cdb19ab64c6127115c99570dc1d93b 51 main/binary-i386/Release
 -----BEGIN PGP SIGNATURE-----
 
-iQGzBAEBCAAdFiEERBYWxlqrabmW42e9oH8n7A8ST4cFAmsmVfQACgkQoH8n7A8S
-T4fXigv8CcMxNvwLDgamDyZhATrexmnsy7tHcFtlXgB5z0/2DeSAZu9l3EWJ657N
-vFtT1cwH5Mk/eYZ3JzvgYTBjx1oJExkzjNdtSiVTBwS+Ekwj7lyb03vA6cEf+xMv
-Lr6g91Nye9673MaGsvmy9DnOWdIFYbXZqpbTEcC1rIAsyfiLX9CnMTIyJZrt6AuJ
-oKdfP14pJwsEis2Lx8Wad0zqDoWE6gIxoA7BPFTxbU4WE9mWMzPpJ2xX8j+2Z5bQ
-2FKEa6wFsvmo9+gOyJhh/jNxjGPVcyazpltG0FmHsBQK6HznGGp1InJhtwMIMWhA
-uj807Lf7SZN31GvBZN4Da/whpTmG7FCCgx26fHFc1qIObVlTK3I3ilju1/KADvRn
-V57LY4zqID6/XNHctUrNpSQUIJF3eWcWuRS3tlwN001pFzDPZQnzQ69N8Qh1FLm6
-80jurkdA+KQotl4TgVqqARA48faj+Nai1uCsbKYPFAnSvyfFpl6IyVMcCPqtFrKz
-5/SVMzMQ
-=2UDF
+iQGzBAEBCAAdFiEERBYWxlqrabmW42e9oH8n7A8ST4cFAmsmViEACgkQoH8n7A8S
+T4fPhgwAu0UYTj5XO/N0TnGn0std30BflkdJlNcDHLcg6AuiUpnOEZ7emRG5nE3S
+EUV2xSnFEsYRdXJnVqjgKxvHp3xCwrYBJwJ2mQYU5TuEyygyTW4S7m15Ez6fuxuS
+GUqX0mmSxqs+JfJb3o7QT4KdWXzKVt/AwadpeXZUscOgmBJadFkCP6sWVSRohXLd
+yEeM7duHOo8V+1l0fALe6zAjnimQCAxy6rcjUqqkLe9kTFepjeJ+ZkftPXPYL4ds
+YVq4Pw4DoVpYp0ScBp3/zP1DJsYsGVX7psS5dTrsSoTvAlPhSK0k/xo2HB2OtkUR
+kXuA+jWLxiuPhwrQyM5vCwd7hbdMAR6xBHcxQD3N6KQeLrmHgvs1+ShQG6At+4TO
+KBppR073e70DxHRQ+ENkG+bKm/04ChbUt1LTTFD0bupwKQUX3iLSlM559+LIOiXs
+nYZtlVqOybHvZxMOcS4ptJJE68nvWPxUF+uH5Nq+wPRYG7LfYXDJs1OZs+uBOXko
+pMFzU9rq
+=FUQ3
 -----END PGP SIGNATURE-----

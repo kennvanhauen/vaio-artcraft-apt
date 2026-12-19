@@ -80,9 +80,7 @@ class App:
     def close(self):
         if self.process.poll() is None and self.connection:
             try:self.request('app.quit');self.process.wait(timeout=8)
-            # A disposable document may refuse to quit after a failed check.
-            # Reap only our child below and preserve the original test error.
-            except (OSError,ValueError,RuntimeError,subprocess.TimeoutExpired):pass
+            except (OSError,ValueError,subprocess.TimeoutExpired):pass
         if self.process.poll() is None:self.process.terminate();self.process.wait(timeout=10)
         if self.connection:self.connection.close()
         self.log.close()

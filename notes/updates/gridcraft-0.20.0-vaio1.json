@@ -1,0 +1,22 @@
+{
+  "passed": true,
+  "package_sha256": "5e7907412a33c8431a5d0656bec814296d43b4cd8c99ac634030faae23c67169",
+  "steps": [
+    "Xenial dpkg metadata, ELF, manifest hashes and native dependency loading",
+    "CLI startup without display variables",
+    "gridcraft_smoke.py",
+    "gridcraft_native_dialogs.py",
+    "gridcraft_advanced.py"
+  ],
+  "measurements": [
+    {
+      "rss_kib": 97432,
+      "probe": "gridcraft_smoke.py",
+      "idle_cpu_percent": 0.0
+    }
+  ],
+  "version_newer": true,
+  "archive_version_newer": true,
+  "source_revision": "fc9fd456b70041e7beced6d295085b83349c3ea3",
+  "version": "0.20.0~vaio1"
+}

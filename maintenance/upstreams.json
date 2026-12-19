@@ -33,8 +33,8 @@
     },
     "gridcraft": {
       "repo": "storytold/gridcraft",
-      "revision": "f86aec12dabc744b5f75e1033f87bfe685e78481",
-      "version": "0.12.1~vaio1",
+      "revision": "fc9fd456b70041e7beced6d295085b83349c3ea3",
+      "version": "0.20.0~vaio1",
       "package": "gridcraft-vaio",
       "port_base_revision": "fc9fd456b70041e7beced6d295085b83349c3ea3"
     },

@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import io
 import json
+import lzma
 import os
 from pathlib import Path
 import sys
@@ -113,11 +114,13 @@ def archive(entries, directories=False):
             info.uname = info.gname = 'root'
             info.mtime = 1792281600
             output.addfile(info, io.BytesIO(data))
+    if directories:
+        return lzma.compress(buffer.getvalue(), format=lzma.FORMAT_XZ, preset=6)
     return gzip.compress(buffer.getvalue(), compresslevel=6, mtime=0)
 
 members = [('debian-binary', b'2.0\n'),
            ('control.tar.gz', archive({'control': (control, 0o644), 'md5sums': (md5sums, 0o644)})),
-           ('data.tar.gz', archive(files, directories=True))]
+           ('data.tar.xz', archive(files, directories=True))]
 destination = root / 'dist' / ('wordcraft-vaio_'+version+'_i386.deb')
 destination.parent.mkdir(exist_ok=True)
 with destination.open('wb') as output:

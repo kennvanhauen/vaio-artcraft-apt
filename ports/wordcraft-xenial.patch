@@ -96,6 +96,42 @@ index 9aa419cdf6..8920a0b7e2 100644
              // The Launcher installs Nightly; Help › Check for Updates says so instead.
              app.use_launcher_updates();
          } else {
+diff --git a/crates/fonts/src/fontdb/catalog.rs b/crates/fonts/src/fontdb/catalog.rs
+index 03793e7cb4..10c136222b 100644
+--- a/crates/fonts/src/fontdb/catalog.rs
++++ b/crates/fonts/src/fontdb/catalog.rs
+@@ -202,6 +202,12 @@ impl FontDb {
+                     stack.push(p);
+                     continue;
+                 }
++                // Apple's LastResort maps every scalar to a placeholder. It cannot
++                // supply missing document glyphs for strict PDF or PNG export.
++                #[cfg(target_os = "macos")]
++                if p == std::path::Path::new("/System/Library/Fonts/LastResort.otf") {
++                    continue;
++                }
+                 let ext = p.extension().and_then(std::ffi::OsStr::to_str).map(str::to_ascii_lowercase);
+                 if !matches!(ext.as_deref(), Some("ttf" | "otf" | "ttc" | "otc")) {
+                     continue;
+diff --git a/crates/fonts/src/fontdb/face.rs b/crates/fonts/src/fontdb/face.rs
+index 1011f25c65..d238b51a84 100644
+--- a/crates/fonts/src/fontdb/face.rs
++++ b/crates/fonts/src/fontdb/face.rs
+@@ -367,11 +367,11 @@ impl FontFace {
+         }
+         self.skrifa().is_some_and(|f| f.charmap().map(c).is_some())
+     }
+-    /// Does the face carry OpenType glyph substitution (GSUB)? Complex scripts (Myanmar, Khmer,
+-    /// Indic…) need it to reorder and stack; fonts with only Apple's AAT tables draw them unshaped.
++    /// Does the face carry glyph substitution tables? On macOS the shaper
++    /// also stacks Thai marks with Apple's morx tables in fonts such as Thonburi.
+     pub fn has_layout_tables(&self) -> bool {
+         use skrifa::raw::TableProvider;
+-        self.skrifa().is_some_and(|f| f.gsub().is_ok())
++        self.skrifa().is_some_and(|f| f.gsub().is_ok() || (cfg!(target_os = "macos") && f.morx().is_ok()))
+     }
+     /// Units per em.
+     pub fn units_per_em(&self) -> f64 {
 diff --git a/crates/ui-egui/src/canvas/caret.rs b/crates/ui-egui/src/canvas/caret.rs
 index 5b79d9cf05..57303844c3 100644
 --- a/crates/ui-egui/src/canvas/caret.rs

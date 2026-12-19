@@ -26,24 +26,24 @@ def type_path(path):
     names={'/':'slash','-':'minus','.':'period',' ':'space'}
     for c in str(path):tap(names.get(c,c))
     x11.XFlush(display);time.sleep(.2)
-def picker(question=False):
-    until=time.monotonic()+12
+def picker():
+    until=time.monotonic()+25
     while time.monotonic()<until:
         rows=subprocess.check_output(['ps','-eo','pid,ppid,comm']).decode().splitlines()
         pids=[int(p[0]) for line in rows for p in [line.split()] if len(p)==3 and p[1]==str(app.process.pid) and p[2]=='zenity']
         if pids:
             pid=pids[0]
-            if question and b'--question' not in Path('/proc/%d/cmdline'%pid).read_bytes():
-                time.sleep(.2);continue
             pickers.append(pid)
-            tree=subprocess.check_output(['xwininfo','-root','-tree'],env=dict(os.environ,DISPLAY=':0')).decode()
-            for wid in re.findall(r'^\s+(0x[0-9a-fA-F]+)',tree,re.M):
-                prop=subprocess.run(['xprop','-id',wid,'_NET_WM_PID'],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL).stdout.decode()
-                if re.search(r'=\s*%d\s*$'%pid,prop):
-                    details=subprocess.check_output(["xwininfo","-id",wid]).decode()
-                    if "Map State: IsViewable" not in details:continue
-                    window=int(wid,16);x11.XRaiseWindow(display,window);x11.XSetInputFocus(display,window,2,0);x11.XFlush(display)
-                    time.sleep(.2);return pid,window
+            # Find only this app's chooser. Running xprop on every desktop
+            # window can outlast the authenticated channel on the Atom.
+            found=subprocess.run(['xdotool','search','--onlyvisible','--pid',str(pid)],
+                                 stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+            for wid in found.stdout.decode().splitlines():
+                details=subprocess.check_output(['xdotool','getwindowgeometry','--shell',wid]).decode()
+                fields=dict(row.split('=',1) for row in details.splitlines() if '=' in row)
+                if int(fields.get('WIDTH',0))<150 or int(fields.get('HEIGHT',0))<100:continue
+                window=int(wid);x11.XRaiseWindow(display,window);x11.XSetInputFocus(display,window,2,0);x11.XFlush(display)
+                time.sleep(.7);return pid,window
         time.sleep(.25)
     raise RuntimeError('Native file chooser not observed')
 try:
@@ -55,7 +55,7 @@ try:
     # The app must continue servicing requests while a native chooser is open.
     result['responsive_during_open']=bool(app.request('ui.inspect'))
     chord('Control_L','l');type_path(base/'edited.docx');tap('Return');x11.XFlush(display)
-    until=time.monotonic()+10
+    until=time.monotonic()+25
     while time.monotonic()<until:
         state=app.request('ui.inspect')
         if state['title']=='edited':break
@@ -68,7 +68,7 @@ try:
     typed=target.with_suffix('') if '--bare' in sys.argv else target
     if target.exists():target.unlink() # disposable test output only
     chord('Alt_L','n');chord('Control_L','a');type_path(typed);tap('Return');x11.XFlush(display)
-    until=time.monotonic()+10
+    until=time.monotonic()+25
     while time.monotonic()<until and not target.exists():time.sleep(.25)
     assert target.exists(),'Native save did not produce output'
     content=subprocess.check_output([os.environ.get('VAIO_WORDCRAFT_CLI','/usr/bin/wordcraft-vaio-cli'),'text',str(target)]).decode()
@@ -78,11 +78,28 @@ try:
         marker=b'Existing synthetic file: must remain unchanged when replacement is cancelled.'
         protected=base/'protected.docx'
         protected.write_bytes(marker)
+        until=time.monotonic()+20
+        while time.monotonic()<until:
+            if app.request('ui.inspect')['title']==target.stem:break
+            time.sleep(.3)
+        else:raise AssertionError('First Save As has not completed')
         app.execute('file.saveAs');pid,window=picker()
         chord('Alt_L','n');chord('Control_L','a');type_path(protected.with_suffix(''));tap('Return');x11.XFlush(display)
-        pid,window=picker(question=True)
+        # The picker is native. The normalized-name prompt belongs to the
+        # document window in 0.21, so cancel that exact hosted dialog.
+        until=time.monotonic()+15
+        while time.monotonic()<until:
+            dialogs=app.request('ui.inspect')['dialogs']
+            if dialogs:break
+            time.sleep(.3)
+        assert len(dialogs)==1,'Expected a hosted overwrite prompt'
+        window=subprocess.check_output(['xdotool','getactivewindow']).decode().strip()
+        assert int(subprocess.check_output(['xdotool','getwindowpid',window]))==app.process.pid
+        subprocess.check_call(['import','-window',window,str(base/'word-replace.png')],timeout=12)
         result['normalized_overwrite_confirmation_observed']=True
-        tap('Escape');x11.XFlush(display);time.sleep(.3)
+        app.request('ui.dialog.cancel',{'dialog':dialogs[0]['id']})
+        time.sleep(1)
+        assert not app.request('ui.inspect')['dialogs'],'Overwrite prompt still open'
         assert protected.read_bytes()==marker,'Normalized save overwrote without agreement'
         result['cancelled_overwrite_preserves_existing_file']=True
     result['passed']=True

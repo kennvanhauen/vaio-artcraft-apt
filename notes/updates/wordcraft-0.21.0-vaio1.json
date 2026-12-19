@@ -1,0 +1,22 @@
+{
+  "passed": true,
+  "package_sha256": "07882d5d93124b1f0effe4e281ec5082d0959d669dfce7a6335567f4395e78c6",
+  "steps": [
+    "Xenial dpkg metadata, ELF, manifest hashes and native dependency loading",
+    "CLI startup without display variables",
+    "wordcraft_smoke.py",
+    "native_dialog_test.py",
+    "wordcraft_advanced.py"
+  ],
+  "measurements": [
+    {
+      "idle_cpu_percent": 0.2,
+      "probe": "wordcraft_smoke.py",
+      "rss_kib": 176520
+    }
+  ],
+  "version_newer": true,
+  "archive_version_newer": true,
+  "source_revision": "261c6192c03d90fe6de6ca2ccd4beae37f865159",
+  "version": "0.21.0~vaio1"
+}

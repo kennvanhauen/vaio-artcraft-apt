@@ -14,22 +14,6 @@ Size: 7063300
 MD5sum: c4406bf9100105596c4b9a60a855708e
 SHA256: b2bf34285d878a515485ece08c771009c9e784d457b34d4f79561faafe95f466
 
-Package: wordcraft-vaio
-Version: 0.11.0~vaio1
-Section: editors
-Priority: optional
-Architecture: i386
-Maintainer: VAIO local build <vaio@localhost>
-Installed-Size: 106085
-Depends: zenity, cups-client, libc6 (>= 2.23), libx11-6, libx11-xcb1, libxau6, libxcb1, libxkbcommon0, libxkbcommon-x11-0, libxrandr2, libxi6, libxcursor1, libxext6, libgl1-mesa-glx, libgl1-mesa-dri, libegl1-mesa
-Description: WordCraft preview adapted for the Sony VAIO P and Ubuntu Xenial
- Experimental native 32-bit build with a software-rendering profile and
- a private compatible XCB library. Package-managed application files only.
-Filename: pool/main/wordcraft-vaio_0.11.0~vaio1_i386.deb
-Size: 45427396
-MD5sum: f879fc9b3e33cf246bac217d67a0250f
-SHA256: 05b277ba72de805e575588a63dac6c84034683210ce29dc1a59dfa14c64aea70
-
 Package: vectorcraft-vaio
 Version: 0.17.0~vaio1
 Architecture: i386
@@ -157,4 +141,20 @@ Filename: pool/main/gridcraft-vaio_0.20.0~vaio1_i386.deb
 Size: 36299854
 MD5sum: 1546b383e4ee89e4fedcf1d6cf5a4dac
 SHA256: 5e7907412a33c8431a5d0656bec814296d43b4cd8c99ac634030faae23c67169
+
+Package: wordcraft-vaio
+Version: 0.21.0~vaio1
+Section: editors
+Priority: optional
+Architecture: i386
+Maintainer: VAIO local build <vaio@localhost>
+Installed-Size: 308518
+Depends: zenity, cups-client, libc6 (>= 2.23), libx11-6, libx11-xcb1, libxau6, libxcb1, libxkbcommon0, libxkbcommon-x11-0, libxrandr2, libxi6, libxcursor1, libxext6, libgl1-mesa-glx, libgl1-mesa-dri, libegl1-mesa
+Description: WordCraft preview adapted for the Sony VAIO P and Ubuntu Xenial
+ Experimental native 32-bit build with a software-rendering profile and
+ a private compatible XCB library. Package-managed application files only.
+Filename: pool/main/wordcraft-vaio_0.21.0~vaio1_i386.deb
+Size: 74296204
+MD5sum: 3951f283c02258d8c6827b672d5d4923
+SHA256: 07882d5d93124b1f0effe4e281ec5082d0959d669dfce7a6335567f4395e78c6
 

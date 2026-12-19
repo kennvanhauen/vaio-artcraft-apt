@@ -12,4 +12,9 @@ export CARGO_TARGET_I686_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C target-cpu=atom --remap
 export AR_i686_unknown_linux_gnu="$project_root/probes/zig-ar.sh"
 export RANLIB_i686_unknown_linux_gnu="$project_root/probes/zig-ranlib.sh"
 export CC_i686_unknown_linux_gnu="$project_root/probes/zig-cc-xenial.sh"
+# Cargo runs from the package root so it cannot see PdfCraft's nested .cargo/config.toml.
+# Keep its CPU feature probe after crypto_env has validated the process environment.
+if [ "$app" = pdfcraft ]; then
+    export AWS_LC_SYS_CFLAGS="-DBORINGSSL_NO_STATIC_INITIALIZER"
+fi
 exec cargo build --release --target i686-unknown-linux-gnu --manifest-path "$project_root/.build/$app-port/Cargo.toml" -p "$app" -p "$app-cli" "$@"

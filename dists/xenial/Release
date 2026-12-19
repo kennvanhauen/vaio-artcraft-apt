@@ -5,12 +5,12 @@ Codename: xenial
 Architectures: i386
 Components: main
 Description: Unofficial ArtCraft previews for Ubuntu Xenial i386
-Date: Sun, 08 Nov 2026 22:15:09 GMT
+Date: Sat, 19 Dec 2026 10:01:24 GMT
 MD5Sum:
- d61177b418efc8277b6998e3c1d21cbe 8170 main/binary-i386/Packages
- 7b63b58f022b909d5ae97b6a95305386 1735 main/binary-i386/Packages.gz
+ c99303519745a06e2dea321d17cf621f 8170 main/binary-i386/Packages
+ 46936680d65a179426b4536fb8093d97 1737 main/binary-i386/Packages.gz
  52608ca0ec5dea6c5b78c2850ab09913 51 main/binary-i386/Release
 SHA256:
- 4672fafa6fdb43df596ef219c5f317b6d3d1b4548c67a05f16895ef3041ddd5b 8170 main/binary-i386/Packages
- c32a5585406b1e46104eb562703f91e8493e03849b4021f01b622df5418ecd5c 1735 main/binary-i386/Packages.gz
+ aafbca30c52e907991dda656db20db9d0d37abc030b96cf55f98d85038139ad1 8170 main/binary-i386/Packages
+ 87f21ec8d5fa6859e6c27f33836c61d28f5e1d17f448926161104147b2045d57 1737 main/binary-i386/Packages.gz
  8b5b8e1eea0817645ced68a21422690999cdb19ab64c6127115c99570dc1d93b 51 main/binary-i386/Release

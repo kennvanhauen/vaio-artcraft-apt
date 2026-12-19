@@ -108,6 +108,9 @@ def snapshot(root):
     source = root/'upstream'/source_name(state.get('app', ''))
     if source.is_dir():
         paths += [p for p in source.rglob('*') if p.is_file() and '.git' not in p.relative_to(source).parts]
+    language = root/'upstream/craft-i18n'
+    if language.is_dir():
+        paths += [p for p in language.rglob('*') if p.is_file()]
     if (root/'.build').exists():
         paths += list((root/'.build').glob('*fonts-verified.json'))
     paths += [root/'candidate.json']
@@ -149,6 +152,9 @@ def prepare(app, ref, version):
     cache.parent.mkdir(exist_ok=True)
     if not cache.exists():
         run(['git', 'clone', '--mirror', 'https://github.com/'+spec['repo']+'.git', cache], timeout=300)
+    elif re.fullmatch(r'[0-9a-f]{40}', ref):
+        # A pinned commit does not need the mirror's thousands of PR refs.
+        run(['git', '-C', cache, 'fetch', '--no-tags', 'origin', ref], timeout=300)
     else:
         run(['git', '-C', cache, 'fetch', '--prune', 'origin'], timeout=300)
     revision = run(['git', '-C', cache, 'rev-parse', '--verify', ref+'^{commit}'])
@@ -169,10 +175,22 @@ def prepare(app, ref, version):
         run(['git', '-C', source, 'checkout', '--detach', revision])
         tree = root/'.build'/(app+'-port')
         untar_git(source, revision, tree)
+        language_pin = source/'craft-i18n.rev'
+        if app in ('wordcraft', 'pdfcraft') and language_pin.is_file():
+            pin = language_pin.read_text().strip()
+            if not re.fullmatch(r'[0-9a-f]{40}', pin):
+                raise RuntimeError('Expected a pinned craft-i18n commit')
+            languages = WORK/'sources/craft-i18n.git'
+            if not languages.exists():
+                run(['git', 'init', '--bare', languages])
+            run(['git', '-C', languages, 'fetch', '--depth=1', '--no-tags',
+                 'https://github.com/storytold/craft-i18n.git', pin], timeout=300)
+            untar_git(languages, pin, root/'upstream/craft-i18n')
+            state['craft_i18n_revision'] = pin
         # git apply refuses failed hunks; no fuzzy patching or edits to working ports.
         apply_port_patch(tree, root/'ports'/(app+'-xenial.patch'))
         lock = root/'ports'/(app+'-vaio.Cargo.lock')
-        if lock.exists():
+        if lock.exists() and lock.read_bytes() != (tree/'Cargo.lock').read_bytes():
             base_revision = spec.get('port_base_revision', spec['revision'])
             base_lock = run(['git', '-C', cache, 'show', base_revision+':Cargo.lock'])+'\n'
             overlay = lock_overlay(base_lock, lock.read_text(), (root/'ports'/(app+'-xenial.patch')).read_text())
@@ -224,6 +242,8 @@ def build(path):
     invalidate_acceptance(root)
     app = state['app']
     env = dict(os.environ, VAIO_PACKAGE_SPEC=str(root/'candidate.json'), RUSTUP_TOOLCHAIN='1.95.0')
+    if state.get('craft_i18n_revision'):
+        env.update(CRAFT_I18N_DIR=str(root/'upstream/craft-i18n'), CRAFT_I18N_REQUIRED='1')
     try:
         compiler = root/'.build/rustup/toolchains/1.95.0-aarch64-apple-darwin/bin/rustc'
         if not run([compiler, '--version']).startswith('rustc 1.95.0 '):
@@ -307,6 +327,8 @@ def host_check(path):
     tree = root/'.build'/(app+'-port')
     env = dict(os.environ, CARGO_HOME=str(root/'.build/cargo'), RUSTUP_HOME=str(root/'.build/rustup'), RUSTUP_TOOLCHAIN='1.95.0', CARGO_TARGET_DIR=str(root/'.build/host-target'))
     env['PATH'] = str(root/'.build/cargo/bin')+':'+env['PATH']
+    if state.get('craft_i18n_revision'):
+        env.update(CRAFT_I18N_DIR=str(root/'upstream/craft-i18n'), CRAFT_I18N_REQUIRED='1')
     env = host_git_environment(root, state, tree, env)
     result = {'passed': False, 'scope': 'workspace host tests excluding xtask and GPU UI crate; serial test execution'}
     try:
@@ -433,8 +455,16 @@ def public_recipe_source(candidate_root, name):
     # separately maintained public guide in website exports and source archives.
     if name == 'maintenance/README.md':
         return ROOT/'.build/apt-public/maintenance/README.md'
-    if name in ('probes/maintain_updates.py', 'probes/retire_apt_packages.py'):
+    if name in ('probes/maintain_updates.py', 'probes/retire_apt_packages.py', 'tests/test_update_coordinator.py'):
         return ROOT/name  # Pair current publication/retention gates with current tests.
+    # Several candidates can be prepared before the first one is published.
+    # Do not roll back another app's already published patch or probes with a
+    # sibling's older snapshot. Only reuse public bytes that match our checkout.
+    owner = re.match(r'^(?:ports|probes)/([a-z]+craft)[-_]', name)
+    if owner and (candidate_root/'candidate.json').is_file() and owner[1] != read(candidate_root/'candidate.json')['app']:
+        published = ROOT/'.build/apt-public'/name
+        if published.is_file() and (ROOT/name).is_file() and sha(published) == sha(ROOT/name):
+            return published
     source = candidate_root/name
     return source if source.is_file() else ROOT/name
 

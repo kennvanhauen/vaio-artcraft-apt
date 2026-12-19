@@ -1,6 +1,8 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 5984a1102e..5674c39a93 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -936,6 +936,7 @@ dependencies = [
+@@ -2040,6 +2040,7 @@ dependencies = [
   "egui-wgpu",
   "egui-winit",
   "egui_glow",
@@ -8,27 +10,45 @@
   "glutin",
   "glutin-winit",
   "image",
+diff --git a/apps/gridcraft/Cargo.toml b/apps/gridcraft/Cargo.toml
+index 60f62caca1..3a3a6f822a 100644
 --- a/apps/gridcraft/Cargo.toml
 +++ b/apps/gridcraft/Cargo.toml
-@@ -53,3 +53,6 @@ objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std
- [[test]]
- name = "mac_menu_appkit"
- harness = false
-+
+@@ -14,13 +14,19 @@ workspace = true
+ gridcraft-engine = { workspace = true }
+ gridcraft-ui-egui = { workspace = true }
+ gridcraft-sandbox = { workspace = true }
+-eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "wayland", "x11", "clipboard"] }
++eframe = { workspace = true, features = ["default_fonts", "accesskit", "wayland", "x11", "clipboard"] }
+ egui = { workspace = true }
+ serde_json = { workspace = true }
+ log = { workspace = true }
+ image = { workspace = true }
+ chrono = { workspace = true }
+ 
 +[target.'cfg(all(target_os = "linux", target_arch = "x86"))'.dependencies]
 +eframe = { workspace = true, features = ["glow"] }
++
++[target.'cfg(not(all(target_os = "linux", target_arch = "x86")))'.dependencies]
++eframe = { workspace = true, features = ["wgpu"] }
++
+ [build-dependencies]
+ # Icon + VERSIONINFO for gridcraft.exe; build.rs only uses it when the target is Windows.
+ winresource = "0.1"
+diff --git a/apps/gridcraft/src/main.rs b/apps/gridcraft/src/main.rs
+index 049f6b901d..0d04433999 100644
 --- a/apps/gridcraft/src/main.rs
 +++ b/apps/gridcraft/src/main.rs
-@@ -57,7 +57,7 @@ impl eframe::App for App {
-     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-         self.0.ui(ui);
+@@ -83,7 +83,7 @@ impl eframe::App for App {
+         gridcraft_ui_egui::framework::before_ui(ui.ctx(), &*frame);
+         self.windows.show(&mut self.app, ui);
      }
 -    fn on_exit(&mut self) {
 +    fn on_exit(&mut self, #[cfg(all(target_os = "linux", target_arch = "x86"))] _gl: Option<&eframe::glow::Context>) {
          print::finish_pending_jobs();
-         save_prefs(&self.0);
-         // macOS (#117): end the process here, before eframe tears the window down. AccessKit's
-@@ -190,7 +190,18 @@ fn services() -> Services {
+         save_prefs(&self.app);
+         // A ready update installs once the process has exited. The macOS exit below skips
+@@ -222,7 +222,19 @@ fn services() -> Services {
              for (label, x) in TYPES.iter().filter(|(_, x)| *x == ext).chain(TYPES.iter().filter(|(_, x)| *x != ext)) {
                  dialog = dialog.add_filter(*label, &[*x]);
              }
@@ -38,6 +58,7 @@
 +            if selected.extension().is_none_or(|extension| extension.is_empty()) {
 +                selected.set_extension(&ext);
 +            }
++            // Xenial Zenity only confirms the typed name.
 +            if selected != picked && selected.exists() {
 +                let answer = rfd::MessageDialog::new().set_title("Replace file?")
 +                    .set_description(format!("{} already exists. Replace it?", selected.display()))
@@ -48,28 +69,136 @@
          })),
          open_url: Some(Box::new(|url: &str| open_with_system(url))),
          printers: Some(print::discover()),
-@@ -321,6 +332,13 @@ fn main() -> eframe::Result<()> {
+@@ -434,7 +446,7 @@ fn main() -> eframe::Result<()> {
+     let nightly = gridcraft_ui_egui::channel::current() == gridcraft_ui_egui::channel::Channel::NightlyV1;
+     // The restart helper a self-update spawns: it finishes the swap and relaunches, then exits.
+     // A nightly has no updater, so it never runs this and never inherits a stable swap.
+-    if !nightly
++    if !cfg!(all(target_os = "linux", target_arch = "x86")) && !nightly
+         && let Some(done) = craft_update::self_update::finish(&gridcraft_ui_egui::UPDATE_APP, &std::env::args_os().skip(1).collect::<Vec<_>>())
+     {
+         if let Err(e) = done {
+@@ -533,7 +545,7 @@ fn main() -> eframe::Result<()> {
+         std::env::var("FLATPAK_ID").ok().filter(|id| !id.is_empty()).unwrap_or_else(|| gridcraft_ui_egui::channel::app_id().to_string());
+     let mut viewport = egui::ViewportBuilder::default()
+         .with_title(gridcraft_ui_egui::channel::default_title())
+-        .with_inner_size([1440.0, 900.0])
++        .with_inner_size(if cfg!(all(target_os = "linux", target_arch = "x86")) { [1100.0, 650.0] } else { [1440.0, 900.0] })
+         .with_min_inner_size([640.0, 420.0])
+         .with_app_id(window_app_id)
+         .with_drag_and_drop(true)
+@@ -545,7 +557,12 @@ fn main() -> eframe::Result<()> {
          viewport = viewport.with_icon(i);
      }
-     let options = eframe::NativeOptions { viewport, ..Default::default() };
-+    #[cfg(all(target_os = "linux", target_arch = "x86"))]
-+    let options = {
-+        let mut options = options;
-+        options.renderer = eframe::Renderer::Glow;
-+        options.viewport = options.viewport.with_inner_size([1100.0, 650.0]);
-+        options
+     let window_builder = viewport.clone();
+-    let options = eframe::NativeOptions { viewport, ..Default::default() };
++    let options = eframe::NativeOptions {
++        viewport,
++        #[cfg(all(target_os = "linux", target_arch = "x86"))]
++        renderer: eframe::Renderer::Glow,
++        ..Default::default()
 +    };
-     // Before eframe creates the wgpu instance: Windows starts on DirectX 12, or OpenGL when
-     // DirectX 12 has no GPU driver, and never touches Vulkan unless asked (see graphics.rs).
-     #[cfg(target_os = "windows")]
+     #[cfg(target_os = "macos")]
+     let mut options = options;
+     // Intel Macs: Metal's compiler aborts on wgpu's indirect-validation shaders (see graphics.rs).
+diff --git a/crates/sandbox/src/lib.rs b/crates/sandbox/src/lib.rs
+index 5c591c5d9a..f35386dc3f 100644
+--- a/crates/sandbox/src/lib.rs
++++ b/crates/sandbox/src/lib.rs
+@@ -29,7 +29,7 @@
+ #![forbid(unsafe_code)]
+ 
+ mod canary;
+-#[cfg(target_os = "linux")]
++#[cfg(all(target_os = "linux", not(target_arch = "x86")))]
+ mod linux;
+ #[cfg(target_os = "macos")]
+ mod macos;
+@@ -164,19 +164,19 @@ fn confined(target: u32, args: &[OsString]) -> Result<std::convert::Infallible>
+     platform::exec(checked.program(), checked.args())
+ }
+ 
+-#[cfg(target_os = "linux")]
++#[cfg(all(target_os = "linux", not(target_arch = "x86")))]
+ use linux as platform;
+ #[cfg(target_os = "macos")]
+ use macos as platform;
+-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
++#[cfg(not(any(all(target_os = "linux", not(target_arch = "x86")), target_os = "macos")))]
+ use unsupported as platform;
+ 
+ /// Platforms without confinement: every launch is refused.
+-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
++#[cfg(not(any(all(target_os = "linux", not(target_arch = "x86")), target_os = "macos")))]
+ mod unsupported {
+     use super::{Command, OsString, Path, Result, SandboxError, Support, policy::Checked};
+ 
+-    const WHY: &str = "GridCraft confines programs on Linux and macOS only";
++    const WHY: &str = "GridCraft cannot confine helper programs on this platform";
+ 
+     pub fn support() -> Support {
+         Support::Unsupported(WHY.into())
+diff --git a/crates/ui-egui/src/app/prefs.rs b/crates/ui-egui/src/app/prefs.rs
+index 47dfe1b9bd..25fd5d4985 100644
+--- a/crates/ui-egui/src/app/prefs.rs
++++ b/crates/ui-egui/src/app/prefs.rs
+@@ -32,13 +32,17 @@ impl SheetApp {
+     /// A nightly channel has no update feed of its own: the Launcher installs and replaces it.
+     pub fn start_update_check(&mut self) {
+         #[cfg(not(target_arch = "wasm32"))]
+-        if crate::channel::stable_services_allowed() {
++        if !cfg!(all(target_os = "linux", target_arch = "x86")) && crate::channel::stable_services_allowed() {
+             updates_ui::start(self, false);
+         }
+     }
+ 
+     /// Help ▸ Check for Updates…: look now, and say so when GridCraft is up to date or the check fails.
+     pub fn check_for_updates(&mut self) {
++        if cfg!(all(target_os = "linux", target_arch = "x86")) {
++            self.message = Some(("GridCraft".into(), "Use Check & Install Updates to update this VAIO package through APT.".into()));
++            return;
++        }
+         // Never from the nightly channel: a check would download into, and record in, the stable
+         // app's folders, and an install would replace a Launcher-managed copy.
+         if !crate::channel::stable_services_allowed() {
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index cee822bb53..300857af7d 100644
 --- a/crates/ui-egui/src/lib.rs
 +++ b/crates/ui-egui/src/lib.rs
-@@ -106,7 +106,7 @@ impl Default for UiState {
-             ribbon_collapsed: false,
+@@ -176,7 +176,7 @@ impl Default for UiState {
              formula_bar_expanded: false,
+             formula_bar_lines: formula_bar::MAX_LINES,
              status_bar: true,
 -            animations: true,
 +            animations: !cfg!(all(target_os = "linux", target_arch = "x86")),
              autocomplete: true,
+             highlight_active_row: false,
              autosave: false,
-             recent: vec![],
+diff --git a/crates/ui-egui/src/updates_ui.rs b/crates/ui-egui/src/updates_ui.rs
+index 407393b729..ad6b945bc9 100644
+--- a/crates/ui-egui/src/updates_ui.rs
++++ b/crates/ui-egui/src/updates_ui.rs
+@@ -35,6 +35,7 @@ pub(crate) fn start(app: &mut SheetApp, manual: bool) {
+ }
+ 
+ pub(crate) fn tick(app: &mut SheetApp, ctx: &egui::Context) {
++    if cfg!(all(target_os = "linux", target_arch = "x86")) { return; }
+     let rt = &mut app.updates_rt;
+     if std::mem::take(&mut rt.manual) {
+         rt.updater.check_now();
+@@ -46,6 +47,7 @@ pub(crate) fn tick(app: &mut SheetApp, ctx: &egui::Context) {
+ 
+ /// Starts the helper of a ready update; it installs once the process has exited.
+ pub(crate) fn start_pending_update(app: &mut SheetApp) {
++    if cfg!(all(target_os = "linux", target_arch = "x86")) { return; }
+     app.updates_rt.updater.start_pending_update();
+ }
+ 
+@@ -60,6 +62,7 @@ fn result_window_shows(status: &Status, prompt_open: bool) -> bool {
+ /// the last pass, drives the startup prompt, and keeps the result dialog open and current while the
+ /// updater has something to report.
+ pub(crate) fn show(app: &mut SheetApp, ctx: &egui::Context) {
++    if cfg!(all(target_os = "linux", target_arch = "x86")) { return; }
+     // The close for a ready update waits until no workbook holds unsaved work.
+     let clean = !app.session.documents().iter().any(|d| d.is_dirty());
+     // Answered before the dialog is kept open below, so a dismissed outcome does not open again at once.

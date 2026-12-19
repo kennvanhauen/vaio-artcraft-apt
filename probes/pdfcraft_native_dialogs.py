@@ -1,20 +1,17 @@
 #!/usr/bin/env python3
 import ctypes,json,os,re,subprocess,time
 from pathlib import Path
+from vaio_test_support import pdf_control, wait_pdf
 from types import SimpleNamespace
 os.environ['DISPLAY']=':0'
 base=Path('/tmp/vaio-everyday/pdfcraft-dialogs');base.mkdir(parents=True,exist_ok=True,mode=0o700)
-control=base/'control.json'
-if control.exists():control.unlink()
-env=dict(os.environ,DISPLAY=':0',PDFCRAFT_RENDERER='gl',PDFCRAFT_SYSTEM_FONTS='0',XDG_CONFIG_HOME=str(base/'config'),XDG_DATA_HOME=str(base/'data'),XDG_CACHE_HOME=str(base/'cache'),XDG_RUNTIME_DIR=str(base),LD_LIBRARY_PATH='/usr/lib/wordcraft-vaio/lib')
+control,flags=pdf_control(base)
+env=dict(os.environ,DISPLAY=':0',PDFCRAFT_RENDERER='gl',PDFCRAFT_SYSTEM_FONTS='0',XDG_CONFIG_HOME=str(base/'config'),XDG_DATA_HOME=str(base/'data'),XDG_STATE_HOME=str(base/'state'),XDG_CACHE_HOME=str(base/'cache'),XDG_RUNTIME_DIR=str(base),LD_LIBRARY_PATH='/usr/lib/wordcraft-vaio/lib')
 log=(base/'application.log').open('w');cli='/tmp/vaio-everyday/pdfcraft-cli'
-p=subprocess.Popen(['/tmp/vaio-everyday/pdfcraft','--control',str(control),'/tmp/vaio-everyday/allowed-pdf-test.pdf'],env=env,stdout=log,stderr=log)
+p=subprocess.Popen(['/tmp/vaio-everyday/pdfcraft']+flags+['/tmp/vaio-everyday/allowed-pdf-test.pdf'],env=env,stdout=log,stderr=log)
 app=SimpleNamespace(process=p);result={};pickers=[]
-until=time.monotonic()+25
-while time.monotonic()<until and not control.exists():time.sleep(.2)
-assert control.exists(),'PDF control unavailable'
 def ui(method,*args):
-    return json.loads(subprocess.check_output([cli,'ui','--control',str(control),method]+list(args),env=env,timeout=30).decode())
+    return json.loads(subprocess.check_output([cli,'ui']+flags+[method]+list(args),env=env,timeout=30).decode())
 x11=ctypes.CDLL('libX11.so.6');xtst=ctypes.CDLL('libXtst.so.6')
 x11.XOpenDisplay.argtypes=[ctypes.c_char_p];x11.XOpenDisplay.restype=ctypes.c_void_p
 x11.XStringToKeysym.argtypes=[ctypes.c_char_p];x11.XStringToKeysym.restype=ctypes.c_ulong
@@ -35,15 +32,13 @@ def type_path(path):
     names={'/':'slash','-':'minus','.':'period',' ':'space'}
     for c in str(path):tap(names.get(c,c))
     x11.XFlush(display);time.sleep(.2)
-def picker(question=False):
+def picker():
     until=time.monotonic()+12
     while time.monotonic()<until:
         rows=subprocess.check_output(['ps','-eo','pid,ppid,comm']).decode().splitlines()
         pids=[int(p[0]) for line in rows for p in [line.split()] if len(p)==3 and p[1]==str(app.process.pid) and p[2]=='zenity']
         if pids:
             pid=pids[0]
-            if question and b'--question' not in Path('/proc/%d/cmdline'%pid).read_bytes():
-                time.sleep(.2);continue
             pickers.append(pid)
             tree=subprocess.check_output(['xwininfo','-root','-tree'],env=dict(os.environ,DISPLAY=':0')).decode()
             for wid in re.findall(r'^\s+(0x[0-9a-fA-F]+)',tree,re.M):
@@ -56,6 +51,7 @@ def picker(question=False):
         time.sleep(.25)
     raise RuntimeError('Native file chooser not observed')
 try:
+    wait_pdf(p,control,flags)
     time.sleep(1);ui('command','id=file.save_as');picker()
     result['responsive_during_native_dialog']=bool(ui('state'))
     target=base/'native-bare.pdf'
@@ -71,12 +67,18 @@ try:
     marker=b'Existing synthetic target to preserve';protected=base/'protected.pdf';protected.write_bytes(marker)
     ui('command','id=file.save_as');picker()
     chord('Alt_L','n');chord('Control_L','a');type_path(protected.with_suffix(''));tap('Return');x11.XFlush(display)
-    picker(question=True);tap('Escape');x11.XFlush(display);time.sleep(.3)
+    # The normalized-name confirmation is now hosted by PdfCraft. The
+    # authenticated cancel request fails if no dialog is on the stack.
+    time.sleep(3)
+    ui('screenshot','--out',str(base/'replace-prompt.png'))
+    ui('dialog.cancel','dialog=top')
+    time.sleep(1)
     assert protected.read_bytes()==marker
     result['normalized_overwrite_cancel_preserves_target']=True
     ui('quit');p.wait(timeout=10);result['passed']=True
 except Exception as e:result.update(passed=False,error=str(e))
 finally:
+    if control.exists():control.unlink()
     for pid in pickers:
         try:
             status=Path('/proc/%d/status'%pid).read_text()

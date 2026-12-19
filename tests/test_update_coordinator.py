@@ -38,6 +38,16 @@ class ReleaseGateTests(unittest.TestCase):
         self.state['rehearsal'] = True
         with self.assertRaises(RuntimeError): m.release_gate(self.root, self.state)
 
+    def test_language_inputs_are_part_of_the_build_receipt(self):
+        data = self.root/'upstream/craft-i18n/language-data/en-gb/spelling.dic'
+        data.parent.mkdir(parents=True)
+        data.write_text('colour')
+        m.write(self.root/'build-inputs.json', m.snapshot(self.root))
+        self.assertEqual(m.release_gate(self.root, self.state), self.root/'dist/candidate.deb')
+        data.write_text('changed')
+        with self.assertRaises(RuntimeError):
+            m.release_gate(self.root, self.state)
+
     def test_matching_evidence_passes(self):
         self.assertEqual(m.release_gate(self.root, self.state), self.root/'dist/candidate.deb')
 
@@ -164,6 +174,8 @@ class ReleaseGateTests(unittest.TestCase):
         import json
         files = set(json.loads((ROOT/'maintenance/public-files.json').read_text()))
         required = {'wordcraft_smoke.py', 'native_dialog_test.py', 'vaio_test_support.py',
+                    'wordcraft_advanced.py', 'gridcraft_advanced.py', 'pdfcraft_advanced.py',
+                    'pdfcraft_recovery_permissions.py',
                     'gridcraft_smoke.py', 'gridcraft_native_dialogs.py',
                     'pdfcraft_smoke.py', 'pdfcraft_native_dialogs.py',
                     'deckcraft_smoke.py', 'deckcraft_native_dialogs.py', 'launcher_eight_open.py'}
@@ -192,8 +204,27 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertNotIn('maintenance/upstreams.json', paths)
         self.assertFalse((destination/'auth.json').exists())
 
+    def test_sibling_publication_keeps_current_public_patch_and_own_inputs(self):
+        base = self.root/'candidate'
+        public = self.root/'.build/apt-public'
+        for name in ['ports/pdfcraft-xenial.patch', 'probes/pdfcraft_smoke.py',
+                     'ports/wordcraft-xenial.patch', 'probes/wordcraft_smoke.py']:
+            for folder, value in [(base, 'snapshot'), (public, 'current'), (self.root, 'current')]:
+                (folder/name).parent.mkdir(parents=True, exist_ok=True)
+                (folder/name).write_text(value)
+            m.write(base/'candidate.json', {'app':'wordcraft'})
+            with patch.object(m, 'ROOT', self.root):
+                expected = public if 'pdfcraft' in name else base
+                self.assertEqual(m.public_recipe_source(base, name), expected/name)
+                (self.root/name).write_text('unpublished')
+                self.assertEqual(m.public_recipe_source(base, name), base/name)
+
     def test_target_runner_has_python35_syntax(self):
-        ast.parse((ROOT/'probes/update_target_check.py').read_text(), feature_version=(3, 5))
+        for probe in ('update_target_check', 'vaio_test_support', 'wordcraft_smoke', 'native_dialog_test',
+                      'gridcraft_smoke', 'gridcraft_native_dialogs', 'pdfcraft_smoke', 'pdfcraft_native_dialogs',
+                      'wordcraft_advanced', 'gridcraft_advanced', 'pdfcraft_advanced', 'pdfcraft_recovery_permissions'):
+            with self.subTest(probe=probe):
+                ast.parse((ROOT/'probes'/(probe+'.py')).read_text(), feature_version=(3, 5))
 
     def test_public_operator_guide_never_uses_private_root_or_candidate_guide(self):
         for prefix in (self.root, self.root/'candidate'):

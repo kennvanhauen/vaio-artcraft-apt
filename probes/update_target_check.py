@@ -111,7 +111,7 @@ def main():
         assert '16.04' in Path('/etc/lsb-release').read_text(), 'Wrong target OS'
         assert 'Atom' in Path('/proc/cpuinfo').read_text(), 'Wrong target CPU'
         assert all(t < 75000 for t in result['before']['temperatures_millicelsius']), 'Let machine cool before tests'
-        ports = [7981, 7986, 7987, 7988, 7991, 7992, 7993, 7994, 7995]
+        ports = [7981, 7986, 7987, 7988, 7989, 7990, 7991, 7992, 7993, 7994, 7995]
         listeners = output(['ss', '-lnt'])
         assert not any(re.search(r':%d\s' % p, listeners) for p in ports), 'An unrelated control listener already uses a test port'
         control = output(['dpkg-deb', '-f', str(BASE/'candidate.deb'), 'Package', 'Version', 'Architecture'])
@@ -183,6 +183,7 @@ def main():
                      (app+'_native_dialogs.py', [], compatibility/('native-dialogs/result.json' if app == 'deckcraft' else app+'-dialogs/result.json'))]
             if app == 'pdfcraft':
                 fixture_pdf(compatibility/'allowed-pdf-test.pdf')
+                env['VAIO_PDF_MODELS'] = str(extracted/'usr/share/pdfcraft/models')
         elif app == 'soundcraft':
             steps = [('soundcraft_headless.py', ['--cli', str(wrappers['soundcraft-cli']), '--parent', str(compatibility)], compatibility/'headless-result.json'),
                      ('soundcraft_gui.py', ['--binary', str(wrappers['soundcraft']), '--parent', str(compatibility)], compatibility/'gui-result.json')]
@@ -196,6 +197,10 @@ def main():
                      (app+'_native_dialogs.py', [], compatibility/'native-dialogs/result.json')]
         if app == 'wordcraft':
             env['VAIO_WORDCRAFT_CLI'] = str(wrappers['wordcraft-cli'])
+        if app in ('wordcraft', 'gridcraft', 'pdfcraft'):
+            steps.append((app+'_advanced.py', [], work/'vaio-everyday'/(app+'-advanced')/'result.json'))
+        if app == 'pdfcraft':
+            steps.append(('pdfcraft_recovery_permissions.py', [], compatibility/'pdfcraft-recovery-permissions/result.json'))
         measurements = []
         for script, arguments, filename in steps:
             if script == 'native_dialog_test.py':

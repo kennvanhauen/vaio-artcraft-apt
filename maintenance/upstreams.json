@@ -36,7 +36,7 @@
       "revision": "f86aec12dabc744b5f75e1033f87bfe685e78481",
       "version": "0.12.1~vaio1",
       "package": "gridcraft-vaio",
-      "port_base_revision": "f86aec12dabc744b5f75e1033f87bfe685e78481"
+      "port_base_revision": "fc9fd456b70041e7beced6d295085b83349c3ea3"
     },
     "launcher": {
       "repo": "storytold/craft-launcher",
@@ -47,10 +47,10 @@
     },
     "pdfcraft": {
       "repo": "storytold/pdfcraft",
-      "revision": "5a78b223871add8e3883856205cc653d741e0e94",
-      "version": "0.14.0~vaio1",
+      "revision": "1955e5635f37405e001a086eb00f06762d3296a7",
+      "version": "0.23.2~vaio1",
       "package": "pdfcraft-vaio",
-      "port_base_revision": "5a78b223871add8e3883856205cc653d741e0e94"
+      "port_base_revision": "1955e5635f37405e001a086eb00f06762d3296a7"
     },
     "soundcraft": {
       "repo": "storytold/soundcraft",
@@ -71,7 +71,7 @@
       "revision": "e31f2f06a5f8004ceaa88f68c00b47908e321aa4",
       "version": "0.11.0~vaio1",
       "package": "wordcraft-vaio",
-      "port_base_revision": "e31f2f06a5f8004ceaa88f68c00b47908e321aa4"
+      "port_base_revision": "261c6192c03d90fe6de6ca2ccd4beae37f865159"
     }
   }
 }

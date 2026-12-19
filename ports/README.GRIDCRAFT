@@ -4,6 +4,9 @@ Open GridCraft (VAIO preview) from Office or VAIO App Launcher. Ctrl+O opens
 a workbook; Ctrl+S saves. Keep a separate copy when editing important files.
 Use the ribbon for formulas, formatting, charts and printing/export to PDF.
 The gridcraft-vaio-cli command provides the upstream headless tools.
+Workbook Python cells cannot run on this platform. GridCraft refuses to run
+untrusted helpers because its Linux sandbox requires newer kernel support
+and a supported 64-bit architecture. Spreadsheet formulas still work.
 
 Measured on the Atom VAIO with a small synthetic budget: GUI cell editing,
 formulas/recalculation, bold formatting, a column chart, XLSX save/reopen,

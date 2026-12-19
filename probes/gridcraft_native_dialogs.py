@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 import ctypes,json,os,re,socket,subprocess,time,zipfile
 from pathlib import Path
+from vaio_test_support import authenticate
 from types import SimpleNamespace
 os.environ['DISPLAY']=':0'
 base=Path('/tmp/vaio-everyday/gridcraft-dialogs');base.mkdir(parents=True,exist_ok=True)
-env=dict(os.environ,DISPLAY=':0',GRIDCRAFT_NO_PREFS='1',LD_LIBRARY_PATH='/usr/lib/wordcraft-vaio/lib')
+runtime=base/'runtime';runtime.mkdir(mode=0o700,exist_ok=True)
+env=dict(os.environ,XDG_RUNTIME_DIR=str(runtime),DISPLAY=':0',GRIDCRAFT_NO_PREFS='1',LD_LIBRARY_PATH='/usr/lib/wordcraft-vaio/lib')
+env.pop('GRIDCRAFT_CONTROL_TOKEN',None)
 log=(base/'application.log').open('w')
 p=subprocess.Popen(['/tmp/vaio-everyday/gridcraft','--control','7988','/tmp/vaio-everyday/gridcraft-test/edited.xlsx'],env=env,stdout=log,stderr=log)
 app=SimpleNamespace(process=p);result={};pickers=[];connection=None
@@ -14,6 +17,7 @@ while time.monotonic()<until:
     except OSError:time.sleep(.2)
 assert connection,'Grid control unavailable'
 channel=connection.makefile('rwb',buffering=0);serial=0
+authenticate(channel,runtime/'gridcraft/control-7988.token')
 def send(method,params=None):
     global serial
     serial+=1;channel.write((json.dumps({'id':serial,'method':method,'params':params or {}})+'\n').encode())

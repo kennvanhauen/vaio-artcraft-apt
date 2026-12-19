@@ -29,6 +29,10 @@ try:
         allvalues=[v.text for s in sheets for v in s.findall('.//s:v',ns)]
         assert '62' in allvalues,'Pivot grand total missing'
     result['checks']=['multi-key-capable sort','AutoFilter','data validation','conditional formatting','frozen panes','PivotTable saved totals']
+    if os.uname().machine in ('i386','i486','i586','i686'):
+        check=subprocess.run([cli,'sandbox-check'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=20)
+        assert check.returncode==2 and b'sandbox: unsupported' in check.stdout, 'Expected unsupported sandbox refusal'
+        result['checks'].append('Unsupported helper sandbox reported on i386')
     result['passed']=True
 except Exception as error:result.update(passed=False,error=str(error))
 (base/'result.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result,indent=2))

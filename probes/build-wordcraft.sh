@@ -8,5 +8,7 @@ export CARGO_TARGET_DIR="$project_root/.build/wordcraft-target"
 export CARGO_TARGET_I686_UNKNOWN_LINUX_GNU_LINKER="$project_root/probes/zig-cc-xenial.sh"
 export CARGO_TARGET_I686_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C target-cpu=atom --remap-path-prefix=$project_root=/build/vaio-artcraft"
 export CC_i686_unknown_linux_gnu="$project_root/probes/zig-cc-xenial.sh"
+export AR_i686_unknown_linux_gnu="$project_root/probes/zig-ar.sh"
+export RANLIB_i686_unknown_linux_gnu="$project_root/probes/zig-ranlib.sh"
 exec cargo build --locked --release --target i686-unknown-linux-gnu \
     --manifest-path "$project_root/.build/wordcraft-port/Cargo.toml" -p wordcraft -p wordcraft-cli "$@"

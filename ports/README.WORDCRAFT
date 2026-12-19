@@ -10,6 +10,10 @@ were checked with a four-page synthetic report. Enter the desired extension when
 choosing another format, for example report.odt. A bare Save As name gets the
 suggested document extension. Replacing an existing file requires confirmation.
 
+AutoSave checks whether the file changed since WordCraft read or saved it.
+If it reports an external change, save your edits under a new name and compare
+both copies. A manual Save can still replace work from another device.
+
 Ctrl+F finds text. The Home tab provides formatting and find/replace. Ctrl+Z and
 Ctrl+Y undo and redo. Tables, pictures, headings, lists, headers and footers were
 checked in ordinary documents. Keep an original copy before exchanging complex

@@ -36,7 +36,7 @@ specs = {
 }
 app = sys.argv[1]
 version, revision, title, categories, mime = specs[app]
-from update_package_spec import candidate_spec
+from update_package_spec import candidate_spec, office_notices, private_xcb
 version, revision = candidate_spec(root, app, version, revision)
 package = app+'-vaio'
 source = root/'upstream'/app
@@ -69,7 +69,7 @@ for name in (app, app+'-cli'):
     wrapper += 'exec /usr/lib/'+package+'/bin/'+name+' "$@"\n'
     command = package if name == app else package+'-cli'
     add('usr/bin/'+command, wrapper.encode(), 0o755)
-add('usr/lib/'+package+'/lib/libxcb.so.1', (root/'.build/private-lib/libxcb.so.1').read_bytes())
+add('usr/lib/'+package+'/lib/libxcb.so.1', private_xcb(root))
 desktop = f'''[Desktop Entry]
 Type=Application
 Name={title} (VAIO preview)
@@ -146,7 +146,7 @@ if app == 'pdfcraft':
     licence = (root/'.build/pdfcraft-models/CC-BY-SA-4.0.txt').read_bytes()
     assert hashlib.sha256(licence).hexdigest() == '28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5'
     add(doc+'CC-BY-SA-4.0.txt', licence)
-    add(doc+'OCR-MODELS.md', b'Unmodified Ocrs models by Robert Knight, trained on HierText.\nSource: https://github.com/robertknight/ocrs-models\nLicense: CC-BY-SA-4.0; attribution and pinned hashes in ATTRIBUTION.toml.\n')
+    add(doc+'OCR-MODELS.md', b'Unmodified Ocrs models by Robert Knight, trained on HierText.\nSee ATTRIBUTION.toml for the model sources, download URLs and hashes.\nLicensed under CC-BY-SA-4.0.\n')
 add(doc+'README.VAIO', (root/'ports'/('README.'+app.upper())).read_bytes())
 add(doc+'ATTRIBUTION-VAIO.md', f'''Unofficial {title} modification for Ubuntu Xenial i386, built from
 https://github.com/storytold/{app} at {revision}.
@@ -161,6 +161,8 @@ metadata = dict(package_version=version, source_revision=revision, rust='1.95.0'
                 glibc_target='2.23', renderer='Glow', private_libxcb='1.17.0',
                 binary_sha256=hashes, port_patch_sha256=hashlib.sha256(
                     (root/'ports'/(app+'-xenial.patch')).read_bytes()).hexdigest())
+if app in ('gridcraft', 'pdfcraft'):
+    office_notices(root, app, doc, add, metadata)
 if app == 'soundcraft':
     fonts_source=next((root/'.build/cargo/registry/src').glob('*/epaint_default_fonts-0.36.2/fonts'))
     for path in fonts_source.glob('*.txt'):
@@ -234,14 +236,15 @@ def archive(entries, directories=False):
             info.uname = info.gname = 'root'
             info.mtime = 1792281600
             output.addfile(info, io.BytesIO(data))
-    if directories and app in ('vectorcraft','designcraft','figcraft','cadcraft'):
+    if directories and xz_data:
         # Xenial dpkg supports XZ; preset 6 keeps decode memory modest on the 2 GB VAIO.
         return lzma.compress(buffer.getvalue(), format=lzma.FORMAT_XZ, preset=6)
     return gzip.compress(buffer.getvalue(), compresslevel=6, mtime=0)
 
+xz_data = app in ('vectorcraft', 'designcraft', 'figcraft', 'cadcraft', 'pdfcraft')
 parts = [('debian-binary', b'2.0\n'),
          ('control.tar.gz', archive({'control': (control, 0o644), 'md5sums': (md5, 0o644)})),
-         ('data.tar.xz' if app in ('vectorcraft','designcraft','figcraft','cadcraft') else 'data.tar.gz', archive(files, True))]
+         ('data.tar.xz' if xz_data else 'data.tar.gz', archive(files, True))]
 destination = root/'dist'/(package+'_'+version+'_i386.deb')
 with destination.open('wb') as out:
     out.write(b'!<arch>\n')

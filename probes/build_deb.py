@@ -13,7 +13,7 @@ root = Path(__file__).resolve().parents[1]
 version = sys.argv[1] if len(sys.argv) > 1 else '0.8.0~vaio5'
 if not os.environ.get('VAIO_PACKAGE_SPEC') and version not in ('0.8.0~vaio1', '0.8.0~vaio2', '0.8.0~vaio3', '0.8.0~vaio4', '0.8.0~vaio5'):
     raise SystemExit('Unknown preview version')
-from update_package_spec import candidate_spec
+from update_package_spec import candidate_spec, office_notices, private_xcb
 version, revision = candidate_spec(root, 'wordcraft', version, 'd6f20f93fd22deb441b2216ecfd65acb15ea8b64')
 files = {}
 
@@ -22,6 +22,8 @@ def add(name, data, mode=0o644):
 
 for name in ('wordcraft', 'wordcraft-cli'):
     binary = (root / '.build/test-runtime/bin' / name).read_bytes()
+    if b'/Users/' in binary:
+        raise SystemExit('Build-machine path embedded in binary: '+name)
     if binary[:6] != b'\x7fELF\x01\x01' or int.from_bytes(binary[18:20], 'little') != 3:
         raise SystemExit('Not a Linux i386 ELF executable: '+name)
     add('usr/lib/wordcraft-vaio/bin/'+name, binary, 0o755)
@@ -32,7 +34,7 @@ export LD_LIBRARY_PATH="/usr/lib/wordcraft-vaio/lib${LD_LIBRARY_PATH:+:$LD_LIBRA
 exec /usr/lib/wordcraft-vaio/bin/''' + name + ''' "$@"
 '''
     add('usr/bin/'+wrapper_name, wrapper.encode(), 0o755)
-add('usr/lib/wordcraft-vaio/lib/libxcb.so.1', (root / '.build/private-lib/libxcb.so.1').read_bytes())
+add('usr/lib/wordcraft-vaio/lib/libxcb.so.1', private_xcb(root))
 add('usr/share/applications/wordcraft-vaio.desktop', b'''[Desktop Entry]
 Type=Application
 Name=WordCraft (VAIO preview)
@@ -69,6 +71,8 @@ metadata = {
     'binary_sha256': {name: hashlib.sha256(files['usr/lib/wordcraft-vaio/bin/'+name][0]).hexdigest()
                       for name in ('wordcraft', 'wordcraft-cli')},
 }
+if os.environ.get('VAIO_PACKAGE_SPEC'):
+    office_notices(root, 'wordcraft', doc, add, metadata)
 add(doc+'build.json', (json.dumps(metadata, indent=2)+'\n').encode())
 add(doc+'package-revision', (version+'\n').encode())
 installed_size = (sum(len(data) for data, _ in files.values())+1023)//1024

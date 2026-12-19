@@ -1,6 +1,8 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index c04d2f7d77..4b10db56de 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -1302,6 +1302,7 @@ dependencies = [
+@@ -2923,6 +2923,7 @@ dependencies = [
   "egui-wgpu",
   "egui-winit",
   "egui_glow",
@@ -8,227 +10,183 @@
   "glutin",
   "glutin-winit",
   "image",
+diff --git a/apps/wordcraft/Cargo.toml b/apps/wordcraft/Cargo.toml
+index efd8163f97..136737baf8 100644
 --- a/apps/wordcraft/Cargo.toml
 +++ b/apps/wordcraft/Cargo.toml
-@@ -19,7 +19,7 @@ wordcraft-fonts = { workspace = true }
- wordcraft-ui-egui = { workspace = true }
+@@ -21,7 +21,7 @@ wordcraft-ui-egui = { workspace = true }
+ wordcraft-geom = { workspace = true, features = ["image"] }
  # The control key file's location (shared with the MCP bridge).
  wordcraft-control-key = { workspace = true }
--eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "wayland", "x11", "links"] }
-+eframe = { workspace = true, features = ["default_fonts", "accesskit", "wayland", "x11", "links"] }
+-eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "clipboard", "wayland", "x11", "links"] }
++eframe = { workspace = true, features = ["default_fonts", "accesskit", "clipboard", "wayland", "x11", "links"] }
  egui = { workspace = true }
  serde_json = { workspace = true }
  log = { workspace = true }
-@@ -29,6 +29,12 @@ chrono = { workspace = true }
- # Icon + VERSIONINFO for wordcraft.exe; build.rs only uses it when the target is Windows.
- winresource = "0.1"
+@@ -37,7 +37,6 @@ craft = { workspace = true, features = [
+     "dialogs",
+     "automation",
+     "automation-agents",
+-    "gpu-startup",
+     "print",
+     "settings",
+     "window",
+@@ -52,6 +51,13 @@ tempfile = "3"
+ # The frame driver of the `smoke` test.
+ craft = { workspace = true, features = ["ui-testing"] }
  
 +[target.'cfg(all(target_os = "linux", target_arch = "x86"))'.dependencies]
 +eframe = { workspace = true, features = ["glow"] }
 +
 +[target.'cfg(not(all(target_os = "linux", target_arch = "x86")))'.dependencies]
 +eframe = { workspace = true, features = ["wgpu"] }
++craft = { workspace = true, features = ["gpu-startup"] }
 +
- [target.'cfg(target_os = "macos")'.dependencies]
- # Finder double-click, Open With, Dock drops and `open -a WordCraft letter.docx` arrive as a
- # kAEOpenDocuments Apple event, which winit 0.30 doesn't handle (#27). This audited crate (also used
---- a/apps/wordcraft/src/file_dialogs.rs
-+++ b/apps/wordcraft/src/file_dialogs.rs
-@@ -33,7 +33,7 @@ type Request = (FileDialogRequest, Sender<FileDialogAnswer>);
- pub type Hook = Box<dyn Fn(FileDialogRequest) -> Receiver<FileDialogAnswer>>;
- 
- /// A picker's answer, waited for off the UI thread.
--type Picking = Pin<Box<dyn Future<Output = Vec<rfd::FileHandle>> + Send>>;
-+type Picking = Pin<Box<dyn Future<Output = Vec<std::path::PathBuf>> + Send>>;
- 
- /// Shows the dialogs the app queued; lives in the eframe app, which has the window.
- pub struct Launcher {
-@@ -60,9 +60,14 @@ impl Launcher {
-     pub fn show(&self, parent: &eframe::Frame) {
-         while let Ok((req, answer)) = self.queue.try_recv() {
-             // Built here, on the UI thread: macOS shows the panel as a sheet on the window now.
--            let picking = picker(rfd::AsyncFileDialog::new().set_parent(parent), &req);
-+            let confirm = || rfd::AsyncMessageDialog::new()
-+                .set_parent(parent)
-+                .set_title("Replace file?")
-+                .set_level(rfd::MessageLevel::Warning)
-+                .set_buttons(rfd::MessageButtons::YesNo);
-+            let picking = picker(rfd::AsyncFileDialog::new().set_parent(parent), &req, confirm());
-             #[cfg(all(unix, not(target_os = "macos")))]
--            let unparented = picker(rfd::AsyncFileDialog::new(), &req);
-+            let unparented = picker(rfd::AsyncFileDialog::new(), &req, confirm());
-             let ctx = self.ctx.clone();
-             let waiting = std::thread::Builder::new().name("file dialog".into()).spawn(move || {
-                 // The pickers only start when first polled: without a system dialog they never do.
-@@ -74,7 +79,7 @@ impl Launcher {
-                         let picked = pick(picking, unparented, TOO_QUICK);
-                         #[cfg(not(all(unix, not(target_os = "macos"))))]
-                         let picked: Result<_, String> = Ok(pollster::block_on(picking));
--                        picked.map(|f| f.iter().map(|f| f.path().to_string_lossy().to_string()).collect())
-+                        picked.map(|paths| paths.iter().map(|path| path.to_string_lossy().to_string()).collect())
-                     }
-                 };
-                 let _ = answer.send(picked);
-@@ -89,10 +94,10 @@ impl Launcher {
- }
- 
- /// The picker for `req` on `dialog`.
--fn picker(dialog: rfd::AsyncFileDialog, req: &FileDialogRequest) -> Picking {
-+fn picker(dialog: rfd::AsyncFileDialog, req: &FileDialogRequest, confirm: rfd::AsyncMessageDialog) -> Picking {
-     match req.clone() {
--        FileDialogRequest::Open { purpose } => Box::pin(async move { open_filters(dialog, &purpose).pick_file().await.into_iter().collect() }),
--        FileDialogRequest::OpenMany { purpose } => Box::pin(async move { open_filters(dialog, &purpose).pick_files().await.unwrap_or_default() }),
-+        FileDialogRequest::Open { purpose } => Box::pin(async move { open_filters(dialog, &purpose).pick_file().await.into_iter().map(|handle| handle.path().to_path_buf()).collect() }),
-+        FileDialogRequest::OpenMany { purpose } => Box::pin(async move { open_filters(dialog, &purpose).pick_files().await.unwrap_or_default().into_iter().map(|handle| handle.path().to_path_buf()).collect() }),
-         FileDialogRequest::Save { name, dir } => {
-             let mut dialog = dialog.set_file_name(name.clone());
-             // Save as Word Template starts in the user templates folder (#2852).
-@@ -102,7 +107,19 @@ fn picker(dialog: rfd::AsyncFileDialog, req: &FileDialogRequest) -> Picking {
-             for (label, exts) in save_filters(&name) {
-                 dialog = dialog.add_filter(label, &exts);
-             }
--            Box::pin(async move { dialog.save_file().await.into_iter().collect() })
-+            Box::pin(async move {
-+                let Some(picked) = dialog.save_file().await else { return Vec::new(); };
-+                let path = selected_save_path(picked.path(), &name);
-+                // Old Zenity confirms the typed name, before we add a default extension.
-+                // Confirm separately if that normalization selects an existing file.
-+                if path != picked.path() && path.exists() {
-+                    let answer = confirm.set_description(format!("{} already exists. Replace it?", path.display())).show().await;
-+                    if answer != rfd::MessageDialogResult::Yes {
-+                        return Vec::new();
-+                    }
-+                }
-+                vec![path]
-+            })
-         }
-     }
- }
-@@ -199,6 +216,16 @@ fn on_path(program: &str) -> bool {
-     std::env::var_os("PATH").is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
- }
- 
-+/// Older Zenity does not add the selected default extension to a bare filename.
-+fn selected_save_path(path: &std::path::Path, suggested: &str) -> std::path::PathBuf {
-+    let mut selected = path.to_path_buf();
-+    if path.extension().is_none_or(|extension| extension.is_empty()) {
-+        let extension = save_exts(suggested).into_iter().next().unwrap_or_else(|| "docx".into());
-+        selected.set_extension(extension);
-+    }
-+    selected
-+}
-+
- /// The file types Save As offers: every format the engine saves, with the suggested name's own
- /// format first. rfd makes a filter's first extension the dialog's default, which the Windows,
- /// macOS and Linux panels append to a file name the user typed without one; with no filter at
-@@ -249,7 +276,16 @@ fn format_name(ext: &str) -> String {
- 
- #[cfg(test)]
- mod tests {
--    use super::{pick, save_exts, save_filters};
-+    use super::{pick, save_exts, save_filters, selected_save_path};
-+
-+    #[test]
-+    fn bare_save_names_get_the_suggested_format_without_replacing_typed_formats() {
-+        use std::path::{Path, PathBuf};
-+        assert_eq!(selected_save_path(Path::new("/tmp/v1.2/report"), "Document.docx"), PathBuf::from("/tmp/v1.2/report.docx"));
-+        assert_eq!(selected_save_path(Path::new("/tmp/report.odt"), "Document.docx"), PathBuf::from("/tmp/report.odt"));
-+        assert_eq!(selected_save_path(Path::new("/tmp/export"), "Document.pdf"), PathBuf::from("/tmp/export.pdf"));
-+        assert_eq!(selected_save_path(Path::new("report."), "Document.rtf"), PathBuf::from("report.rtf"));
-+    }
-     use std::time::Duration;
- 
-     /// #2999: a dialog that "cancels" at once is a portal that failed: asked again without a
+ [build-dependencies]
+ # Icon + VERSIONINFO for wordcraft.exe; build.rs only uses it when the target is Windows.
+ winresource = "0.1"
+diff --git a/apps/wordcraft/src/main.rs b/apps/wordcraft/src/main.rs
+index 9aa419cdf6..8920a0b7e2 100644
 --- a/apps/wordcraft/src/main.rs
 +++ b/apps/wordcraft/src/main.rs
-@@ -92,7 +92,7 @@ impl eframe::App for App {
-         self.0.ui(ui);
-         self.3.show(frame);
+@@ -189,7 +189,7 @@ impl eframe::App for App {
+     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+         self.ui_pass(ui, Some(frame));
      }
 -    fn on_exit(&mut self) {
 +    fn on_exit(&mut self, #[cfg(all(target_os = "linux", target_arch = "x86"))] _gl: Option<&eframe::glow::Context>) {
-         print::finish_pending_jobs();
-         self.0.session.finish_recovery();
-         save_prefs(&self.0);
-@@ -385,6 +385,11 @@ fn main() -> eframe::Result {
-             .with_title_shown(false),
-         ..Default::default()
-     };
-+    #[cfg(all(target_os = "linux", target_arch = "x86"))]
-+    {
-+        options.renderer = eframe::Renderer::Glow;
-+        options.viewport = options.viewport.with_inner_size([1100.0, 650.0]);
-+    }
-     if let Some(icon) = app_icon() {
-         options.viewport = options.viewport.with_icon(icon);
+         self.finish();
      }
---- a/crates/ui-egui/src/canvas.rs
-+++ b/crates/ui-egui/src/canvas.rs
-@@ -1641,7 +1641,9 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
-                     painter.line_segment(look.bar, Stroke::new(1.5, caret_color.gamma_multiply(look.opacity)));
-                 }
-                 if focused {
--                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(530 - (since as u64 % 530)));
-+                    if !crate::caret_glide::static_caret() {
-+                        ui.ctx().request_repaint_after(std::time::Duration::from_millis(530 - (since as u64 % 530)));
-+                    }
-                     let cr = Rect::from_min_max(pos2(x, y0), pos2(x + 1.0, y1));
-                     ui.ctx().output_mut(|o| {
-                         o.ime = Some(egui::output::IMEOutput {
-@@ -1714,7 +1716,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
-                 let color = preedit_color.unwrap_or_else(|| caret_color(app));
-                 painter.line_segment(look.bar, Stroke::new(1.5, color.gamma_multiply(look.opacity)));
-             }
--            if focused {
-+            if focused && !crate::caret_glide::static_caret() {
-                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(530 - (since as u64 % 530)));
-             }
-             // IME candidate window placement.
+ }
+@@ -789,7 +789,7 @@ fn main() -> eframe::Result {
+         viewport: egui::ViewportBuilder::default()
+             .with_title(wordcraft_ui_egui::os_window::name_for(wordcraft_ui_egui::os_window::identity()))
+             .with_app_id(app_id)
+-            .with_inner_size([1440.0, 920.0])
++            .with_inner_size(if cfg!(all(target_os = "linux", target_arch = "x86")) { [1100.0, 650.0] } else { [1440.0, 920.0] })
+             .with_min_inner_size(wordcraft_ui_egui::window_geometry::MIN_SIZE)
+             .with_drag_and_drop(true)
+             .with_fullsize_content_view(true)
+@@ -802,6 +802,9 @@ fn main() -> eframe::Result {
+     }
+     // Before eframe creates the wgpu instance: the backends, power preference, shader compiler and
+     // the GPU that drives the screen (#603, #2652, #5199).
++    #[cfg(all(target_os = "linux", target_arch = "x86"))]
++    { options.renderer = eframe::Renderer::Glow; }
++    #[cfg(not(all(target_os = "linux", target_arch = "x86")))]
+     if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
+         craft::gpu::configure(setup);
+     }
+@@ -933,6 +936,9 @@ fn main() -> eframe::Result {
+         let spool = Spool::new(host.jobs_shared().clone());
+         let mut app = WordApp::new(session, services(spool.clone(), intake, nightly)).with_host(host).with_settings(settings.clone());
+         // Drawn by the processor (WARP, llvmpipe; #2221), animations that follow the system stop.
++        #[cfg(all(target_os = "linux", target_arch = "x86"))]
++        app.set_software_drawing(true);
++        #[cfg(not(all(target_os = "linux", target_arch = "x86")))]
+         if let Some(state) = &cc.wgpu_render_state {
+             let info = state.adapter.get_info();
+             let software = info.device_type == eframe::wgpu::DeviceType::Cpu;
+@@ -946,7 +952,7 @@ fn main() -> eframe::Result {
+         if std::env::var("WORDCRAFT_FILE_DIALOG").is_ok_and(|v| v.trim().eq_ignore_ascii_case("builtin")) {
+             app = app.with_fallback_chooser(true);
+         }
+-        if nightly {
++        if nightly || cfg!(all(target_os = "linux", target_arch = "x86")) {
+             // The Launcher installs Nightly; Help › Check for Updates says so instead.
+             app.use_launcher_updates();
+         } else {
+diff --git a/crates/ui-egui/src/canvas/caret.rs b/crates/ui-egui/src/canvas/caret.rs
+index 5b79d9cf05..57303844c3 100644
+--- a/crates/ui-egui/src/canvas/caret.rs
++++ b/crates/ui-egui/src/canvas/caret.rs
+@@ -212,9 +212,9 @@ pub(crate) fn paint_caret(app: &mut WordApp, ui: &mut Ui, pass: &ToolPass, body:
+         }
+         if look.moving {
+             ctx.request_repaint();
+-        } else if shown && animates(app, motion) && blink_fading(since_ms / 1000.0, app.canvas.glide.secs()) {
++        } else if shown && !crate::caret_glide::static_caret() && animates(app, motion) && blink_fading(since_ms / 1000.0, app.canvas.glide.secs()) {
+             ctx.request_repaint_after(std::time::Duration::from_millis(16));
+-        } else if shown {
++        } else if shown && !crate::caret_glide::static_caret() {
+             ctx.request_repaint_after(std::time::Duration::from_millis(530 - (since_ms as u64 % 530)));
+         }
+     }
+diff --git a/crates/ui-egui/src/caret_glide.rs b/crates/ui-egui/src/caret_glide.rs
+index c98dc6bee9..4ad163616d 100644
 --- a/crates/ui-egui/src/caret_glide.rs
 +++ b/crates/ui-egui/src/caret_glide.rs
-@@ -35,6 +35,13 @@ use egui::{Pos2, Rect, Ui};
- use crate::WordApp;
- use crate::canvas::Geometry;
+@@ -368,6 +368,12 @@ fn cause_key(app: &WordApp) -> u64 {
+     h.finish()
+ }
  
-+/// Optional steady caret for the VAIO software-rendered preview.
-+/// Input and navigation still repaint; idle blinking no longer repaints the page.
++/// Keep the software renderer asleep while the insertion point is stationary.
 +pub(crate) fn static_caret() -> bool {
 +    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 +    *ENABLED.get_or_init(|| cfg!(all(target_os = "linux", target_arch = "x86")) && std::env::var_os("WORDCRAFT_STATIC_CARET").is_some())
 +}
 +
- /// How long a glide, and each fade of the blink, takes (seconds).
- pub const GLIDE_SECS: f64 = 0.10;
- /// The caret is on for this long, then off for this long (seconds).
-@@ -349,6 +356,9 @@ fn view_key(app: &WordApp, geo: &Geometry) -> u64 {
- /// on-and-off blink says. Returns where and how strongly to draw it. `content_origin` is the scrolled
- /// content's top-left on screen.
- pub fn look(app: &WordApp, ui: &Ui, content_origin: Pos2, geo: &Geometry, target: Bar, shown: bool, since_ms: f64, on: bool) -> Look {
+ /// Whether the caret glides and fades: only when the option is on and motion is full.
+ pub(crate) fn animates(app: &WordApp, motion: MotionMode) -> bool {
+     app.ui.caret_animation && matches!(motion, MotionMode::Full)
+@@ -377,6 +383,10 @@ pub(crate) fn animates(app: &WordApp, motion: MotionMode) -> bool {
+ /// animation off, or any motion mode but the full one, the caret jumps and blinks on and off.
+ pub fn look(glide: &mut CaretGlide, app: &WordApp, request: LookRequest) -> Look {
+     let LookRequest { content_origin, target, shown, since_ms, on, now, frame_nr, viewport, keys, pointer, motion, view } = request;
 +    if static_caret() {
++        glide.reset();
 +        return Look { bar: target, opacity: 1.0, moving: false };
 +    }
-     // Turned off in Options, Animation effects off (the setting, or the system's under "Use system
-     // setting"), or egui's own switch for "no animations": the caret jumps and blinks on and off.
-     if !app.ui.caret_animation || !app.animations_on() || ui.style().animation_time <= 0.0 || glide_secs() <= 0.0 {
---- a/crates/ui-egui/src/control.rs
-+++ b/crates/ui-egui/src/control.rs
-@@ -61,7 +61,12 @@ pub fn inspect(app: &mut WordApp, ctx: &egui::Context) -> Value {
-         "focused": app.canvas.focused,
-         "title": app.title_stem(),
+     if !animates(app, motion) {
+         glide.reset();
+         return Look { bar: target, opacity: if on { 1.0 } else { 0.0 }, moving: false };
+diff --git a/crates/ui-egui/src/control/handler.rs b/crates/ui-egui/src/control/handler.rs
+index 1cc1f7f7f4..2eb17335d9 100644
+--- a/crates/ui-egui/src/control/handler.rs
++++ b/crates/ui-egui/src/control/handler.rs
+@@ -70,7 +70,12 @@ pub fn inspect(app: &mut WordApp, ctx: &egui::Context) -> Value {
          "dirty": app.session.dirty,
--        "perf": {"frameMs": app.frame_ms, "renderMs": app.canvas.render_ms, "layoutMs": app.session.layout().ms},
+         "document": app.session.document_id(),
+         "documents": app.session.documents(),
+-        "perf": {"frameMs": app.frame_ms, "layoutMs": app.session.layout().ms},
 +        "perf": {
-+            "frameMs": app.frame_ms, "renderMs": app.canvas.render_ms, "layoutMs": app.session.layout().ms,
++            "frameMs": app.frame_ms, "layoutMs": app.session.layout().ms,
 +            "frameNr": ctx.cumulative_frame_nr(),
 +            "repaintCauses": ctx.repaint_causes().iter().map(ToString::to_string).collect::<Vec<_>>(),
 +            "inputEvents": ctx.input(|i| i.raw.events.len()),
 +        },
+         "agentLink": agent_link(app),
      })
  }
- 
---- a/crates/ui-egui/src/lib.rs
-+++ b/crates/ui-egui/src/lib.rs
-@@ -404,7 +404,7 @@ impl Default for UiState {
+diff --git a/crates/ui-egui/src/file_dialogs.rs b/crates/ui-egui/src/file_dialogs.rs
+index 53bc11089f..c21d2c5904 100644
+--- a/crates/ui-egui/src/file_dialogs.rs
++++ b/crates/ui-egui/src/file_dialogs.rs
+@@ -593,6 +593,10 @@ impl WordApp {
+         let name = self.default_save_name();
+         let mut req = PickRequest::save("document").file_name(name.clone()).save_as(true);
+         req.filters = crate::save_types::save_filters(&name);
++        // Let craft-dialogs settle bare names and confirm the final path on Xenial.
++        if cfg!(all(target_os = "linux", target_arch = "x86")) {
++            req.suggested_extension = req.filters.first().and_then(|filter| filter.extensions.first()).cloned();
++        }
+         // Start in the open file's folder (#4143); a document never saved starts in the
+         // remembered one. A path opened as `one.docx` has an empty parent, so it's made absolute
+         // first.
+@@ -636,7 +640,7 @@ impl WordApp {
+         }
+         let dir = dir.filter(|d| d.is_dir());
+         let name = format!("{}.dotx", self.title_stem());
+-        let mut req = PickRequest::save("template").file_name(name).save_as(true).filter(tl!("Word template"), &["dotx"]);
++        let mut req = PickRequest::save("template").file_name(name).suggested_extension("dotx").save_as(true).filter(tl!("Word template"), &["dotx"]);
+         if let Some(d) = &dir {
+             req = req.directory(d.clone());
+         }
+diff --git a/crates/ui-egui/src/prefs.rs b/crates/ui-egui/src/prefs.rs
+index 1a384a5136..4cf1ad2891 100644
+--- a/crates/ui-egui/src/prefs.rs
++++ b/crates/ui-egui/src/prefs.rs
+@@ -198,7 +198,7 @@ impl Default for Prefs {
              theme: theme::Appearance::default(),
              interface_size: theme::InterfaceSize::default(),
              legacy_interface_size: None,
@@ -237,3 +195,26 @@
              legacy_dark: None,
              nav_tab: "headings".into(),
              nav_pane: false,
+diff --git a/crates/ui-egui/src/updates_ui.rs b/crates/ui-egui/src/updates_ui.rs
+index 6c4f844f1d..5ac67e6f1f 100644
+--- a/crates/ui-egui/src/updates_ui.rs
++++ b/crates/ui-egui/src/updates_ui.rs
+@@ -87,7 +87,7 @@ impl WordApp {
+     /// dropping the app. Later calls do nothing.
+     #[cfg(not(target_arch = "wasm32"))]
+     pub fn start_pending_update(&mut self) {
+-        self.updates_rt.updater.start_pending_update();
++        if !cfg!(all(target_os = "linux", target_arch = "x86")) { self.updates_rt.updater.start_pending_update(); }
+     }
+ }
+ 
+@@ -103,6 +103,9 @@ fn refused_check() -> craft::update::updater::CheckSource {
+ /// A check whose only answer is that the Launcher owns this build's updates.
+ #[cfg(not(target_arch = "wasm32"))]
+ fn launcher_check() -> craft::update::updater::CheckSource {
++    if cfg!(all(target_os = "linux", target_arch = "x86")) {
++        return std::sync::Arc::new(|| Err("Use Check & Install Updates to update this VAIO package through APT.".to_string().into()));
++    }
+     let why = "Updates for WordCraft Nightly are managed by ArtCraft Launcher. Open ArtCraft Launcher to update it.".to_string();
+     std::sync::Arc::new(move || Err(why.clone().into()))
+ }

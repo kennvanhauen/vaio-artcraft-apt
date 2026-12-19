@@ -2,9 +2,11 @@
 """Ordinary small spreadsheet workflow on the real VAIO, synthetic data only."""
 import json,os,socket,subprocess,time,zipfile,xml.etree.ElementTree as ET
 from pathlib import Path
+from vaio_test_support import authenticate
 base=Path('/tmp/vaio-everyday/gridcraft-test');base.mkdir(parents=True,exist_ok=True)
 cli=os.environ.get('VAIO_GRID_CLI','/tmp/vaio-everyday/gridcraft-cli');binary=os.environ.get('VAIO_GRID_BINARY','/tmp/vaio-everyday/gridcraft')
-env=dict(os.environ,DISPLAY=':0',GRIDCRAFT_NO_PREFS='1',XDG_CONFIG_HOME=str(base/'config'),LD_LIBRARY_PATH='/usr/lib/wordcraft-vaio/lib')
+runtime=base/'runtime';runtime.mkdir(mode=0o700,exist_ok=True)
+env=dict(os.environ,XDG_RUNTIME_DIR=str(runtime),DISPLAY=':0',GRIDCRAFT_NO_PREFS='1',XDG_CONFIG_HOME=str(base/'config'),LD_LIBRARY_PATH='/usr/lib/wordcraft-vaio/lib')
 result={'checks':[],'timings':[]}
 process=None;connection=None
 try:
@@ -14,6 +16,7 @@ try:
     args+=['--out',str(base/'budget.xlsx')]
     completed=subprocess.run(args,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,universal_newlines=True,timeout=30)
     assert completed.returncode==0,completed.stderr
+    env.pop('GRIDCRAFT_CONTROL_TOKEN',None)
     log=(base/'application.log').open('w')
     process=subprocess.Popen([binary,'--control','7987',str(base/'budget.xlsx')],env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=log)
     deadline=time.monotonic()+30
@@ -23,6 +26,7 @@ try:
         except OSError:time.sleep(.2)
     if connection is None:raise RuntimeError('Control server unavailable')
     channel=connection.makefile('rwb',buffering=0);serial=0
+    authenticate(channel,runtime/'gridcraft/control-7987.token')
     def request(method,params=None):
         global serial
         serial+=1;at=time.monotonic()
@@ -39,9 +43,12 @@ try:
     result['before']=request('cell.get',{'cell':'D5'})
     request('ui.focus')
     request('ui.cell.click',{'cell':'B2'})
-    request('ui.inspect')
-    time.sleep(.8)
-    result['selected_before_edit']=request('cell.get')
+    # The pointer move and click are queued for separate UI passes.
+    deadline=time.monotonic()+10
+    while True:
+        result['selected_before_edit']=request('cell.get')
+        if result['selected_before_edit']['cell']=='B2' or time.monotonic()>=deadline:break
+        time.sleep(.3)
     assert result['selected_before_edit']['cell']=='B2','Cell click has not selected B2'
     request('ui.edit.begin',{'text':'4'})
     request('ui.edit.commit',{'move':'none'})

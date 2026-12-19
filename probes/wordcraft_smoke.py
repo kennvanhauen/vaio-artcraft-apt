@@ -7,6 +7,7 @@ Never logs the control-channel key, touches user documents, or starts audio.
 import json
 import os
 from pathlib import Path
+from vaio_test_support import authenticate
 import socket
 import subprocess
 import sys
@@ -95,13 +96,13 @@ try:
         raise RuntimeError('Control channel did not become ready within 60 seconds')
     results['control_ready_seconds'] = round(time.monotonic()-at, 4)
     channel = transport.makefile('rwb', buffering=0)
-    key = key_path.read_text().strip()
+    authenticate(channel, key_path)
     serial = 0
 
     def request(method, params=None):
         global serial
         serial += 1
-        payload = {'id': serial, 'key': key, 'method': method, 'params': params or {}}
+        payload = {'id': serial, 'method': method, 'params': params or {}}
         at = time.monotonic()
         channel.write((json.dumps(payload)+'\n').encode())
         reply = json.loads(channel.readline().decode())
@@ -117,18 +118,23 @@ try:
     results['runtime_shared_libraries'] = sorted({line.split()[-1]
         for line in Path('/proc/%d/maps' % process.pid).read_text().splitlines()
         if '.so' in line and '/' in line.split()[-1]})
-    time.sleep(1)
+    time.sleep(6)
     measure('default_idle', process)
     results['default_idle_ui'] = request('ui.inspect')
     request('engine.execute', {'command': 'ui.animations', 'params': {'value': 'off'}})
     request('engine.execute', {'command': 'ui.caretAnimation', 'params': {'value': False}})
-    time.sleep(1)
+    time.sleep(6)
     measure('reduced_animation_idle', process)
     results['reduced_idle_ui'] = request('ui.inspect')
     request('engine.execute', {'command': 'caret.docEnd', 'params': {}})
-    request('ui.focus')
+    # ui.focus now targets a named widget. Activate the owned X11 window
+    # and verify keyboard focus before typing into the document.
+    window = subprocess.check_output(['xdotool', 'search', '--onlyvisible', '--pid',
+                                      str(process.pid)], env=env).decode().splitlines()[-1]
+    subprocess.check_call(['xdotool', 'windowactivate', '--sync', window], env=env)
+    assert request('ui.inspect')['focused'], 'Document window did not receive focus'
     request('engine.execute', {'command': 'format.bold', 'params': {}})
-    request('ui.text', {'text': typed_text})
+    request('ui.type', {'text': typed_text})
     time.sleep(1)
     request('engine.execute', {'command': 'file.save', 'params': {'path': str(saved)}})
     results['edited_content'] = docx_content(saved)
